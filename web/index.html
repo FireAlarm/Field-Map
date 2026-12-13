@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1622">
+<meta name="description" content="Offline map and grid tool: MGRS, UTM and lat/long, distance and bearing, waypoints and GPX, sun and moon times.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Field Map">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<title>Field Map</title>
+<style>
+:root{--bg:#0e1622;--panel:#152131;--line:#26364b;--ink:#e7edf5;--mute:#93a3b8;--acc:#f0b429;--acc2:#4ea8ff;--bad:#ff6b6b;--btn:#1c2a3d}
+body.day{--bg:#f4f1ea;--panel:#ffffff;--line:#d8d2c4;--ink:#1d2430;--mute:#5d6676;--acc:#b5651d;--acc2:#1f6fd1;--bad:#c62828;--btn:#ece7dc}
+body.red{--bg:#000;--panel:#0b0000;--line:#3a0a0a;--ink:#ff4a3d;--mute:#b0302a;--acc:#ff3b2f;--acc2:#ff6a5c;--bad:#ff7a6f;--btn:#1a0303}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line);position:relative;z-index:5}
+header h1{font-size:18px;margin:0;white-space:nowrap;letter-spacing:.02em}
+nav{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{background:none;border:0;padding:8px 11px;color:var(--mute);border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.btn{background:var(--btn);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600}
+body.red .btn.pri{color:#000}
+.btn:disabled{opacity:.5}
+main{position:absolute;inset:0;top:var(--hh,52px)}
+section.page{position:absolute;inset:0;overflow:auto;padding:16px;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+section.page[hidden]{display:none}
+.wrap{max-width:860px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{font-size:17px;margin:0 0 8px}
+.card h3{font-size:15px;margin:14px 0 6px}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+label.f{display:block;margin:8px 0 2px;font-size:13px;color:var(--mute)}
+input[type=text],input[type=number],input[type=date],select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>*{flex:1;min-width:120px}
+.row>.btn{flex:0 0 auto}
+table.kv{width:100%;border-collapse:collapse;margin-top:8px}
+table.kv td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+table.kv td:first-child{color:var(--mute);width:38%}
+table.kv td.v{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-word}
+.copy{cursor:pointer}
+.copy:hover{color:var(--acc)}
+/* map */
+#p-map{padding:0;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+#cv.dragging{cursor:grabbing}
+.ov{position:absolute;z-index:3}
+#readout{top:10px;left:10px;right:64px;max-width:380px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;user-select:none}
+#readout .fmt{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+#readout .val{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px}
+#tools{top:10px;right:10px;display:flex;flex-direction:column;gap:6px}
+#tools button{width:44px;height:44px;border-radius:8px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);cursor:pointer;font-size:19px;display:flex;align-items:center;justify-content:center;padding:0}
+#tools button[aria-pressed=true]{background:var(--acc);color:#111;border-color:var(--acc)}
+#cross{left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;pointer-events:none;color:#fff;mix-blend-mode:difference;isolation:auto}
+#info{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));max-width:520px;background:color-mix(in srgb,var(--panel) 95%,transparent);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#info[hidden]{display:none}
+#info .x{float:right;background:none;border:0;font-size:20px;line-height:1;cursor:pointer;color:var(--mute)}
+#info .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#layerbar{left:10px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:6px;flex-wrap:wrap}
+#layerbar select{width:auto;background:color-mix(in srgb,var(--panel) 92%,transparent)}
+#scale{right:10px;bottom:max(14px,env(safe-area-inset-bottom));font-size:12px;text-align:right;pointer-events:none}
+#scale div{border:2px solid var(--ink);border-top:0;height:6px;margin-top:2px;margin-left:auto}
+.wlist .w{display:flex;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.wlist .w .n{flex:1;min-width:0}
+.wlist .w .n b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wlist .w .n span{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:var(--mute)}
+.ib{background:var(--btn);border:1px solid var(--line);border-radius:6px;width:34px;height:34px;cursor:pointer;flex:0 0 auto}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--acc);flex:0 0 auto}
+.daybar{height:22px;border-radius:5px;overflow:hidden;display:flex;margin:10px 0 4px;border:1px solid var(--line)}
+.daybar div{height:100%}
+.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
+.help dt{font-weight:600;margin-top:10px}
+.help dd{margin:2px 0 0;color:var(--mute)}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:8px;z-index:20;box-shadow:0 4px 20px #0006}
+</style>
+</head>
+<body>
+<header>
+ <h1>Field Map</h1>
+ <nav role="tablist" id="tabs">
+  <button role="tab" data-t="map" aria-selected="true">Map</button>
+  <button role="tab" data-t="conv">Convert</button>
+  <button role="tab" data-t="wpt">Waypoints</button>
+  <button role="tab" data-t="sun">Sun &amp; Moon</button>
+  <button role="tab" data-t="set">Settings</button>
+  <button role="tab" data-t="help">Help</button>
+ </nav>
+</header>
+<main>
+<section class="page" id="p-map">
+ <canvas id="cv" aria-label="Map. Drag to move, pinch or scroll to zoom, tap a spot for its coordinates."></canvas>
+ <div class="ov" id="readout" title="Tap to change the coordinate format"><div class="fmt" id="rfmt"></div><div class="val" id="rval"></div></div>
+ <div class="ov" id="tools">
+  <button id="zin" aria-label="Zoom in">+</button>
+  <button id="zout" aria-label="Zoom out">−</button>
+  <button id="loc" aria-label="Show my location" aria-pressed="false">◎</button>
+  <button id="addc" aria-label="Save the center as a waypoint">⚑</button>
+  <button id="meas" aria-label="Measure distance" aria-pressed="false">📏</button>
+ </div>
+ <svg class="ov" id="cross" viewBox="0 0 30 30"><path d="M15 1v10M15 19v10M1 15h10M19 15h10" stroke="currentColor" stroke-width="2.5"/><circle cx="15" cy="15" r="2.2" fill="currentColor"/></svg>
+ <div class="ov" id="layerbar">
+  <select id="layer" aria-label="Map layer">
+   <option value="topo">Topographic (USA)</option>
+   <option value="relief">Shaded relief (world)</option>
+   <option value="sat">Satellite (USA)</option>
+   <option value="outline">Outline only (offline)</option>
+  </select>
+ </div>
+ <div class="ov" id="scale"><span id="scl"></span><div id="sclb"></div></div>
+ <div class="ov" id="info" hidden></div>
+</section>
+
+<section class="page" id="p-conv" hidden><div class="wrap">
+ <div class="card">
+  <h2>Coordinate converter</h2>
+  <p class="mute small">Type coordinates in any format: decimal (40.7128, -74.006), degrees-minutes-seconds (40°42'46"N 74°0'22"W), degrees and decimal minutes, UTM (18T 583960 4507339) or MGRS (18T WL 83959 07338).</p>
+  <div class="row"><div><input type="text" id="cin" placeholder="e.g. 18S UJ 23487 06483" autocomplete="off" spellcheck="false"></div><button class="btn" id="cgps">Use my location</button><button class="btn" id="cctr">Use map center</button></div>
+  <div id="cout"></div>
+ </div>
+ <div class="card">
+  <h2>Distance and bearing</h2>
+  <p class="mute small">From point A to point B, along the shortest path over the Earth's surface.</p>
+  <label class="f" for="da">Point A</label><input type="text" id="da" placeholder="any format" autocomplete="off" spellcheck="false">
+  <label class="f" for="db">Point B</label><input type="text" id="db" placeholder="any format" autocomplete="off" spellcheck="false">
+  <div id="dout"></div>
+ </div>
+ <div class="card">
+  <h2>Project a point</h2>
+  <p class="mute small">Where you end up from a start point after going a set distance on a set bearing.</p>
+  <label class="f" for="pa">Start</label><input type="text" id="pa" placeholder="any format" autocomplete="off" spellcheck="false">
+  <div class="row">
+   <div><label class="f" for="pb">Bearing</label><input type="number" id="pb" step="any" placeholder="e.g. 45"></div>
+   <div><label class="f" for="pbt">Bearing type</label><select id="pbt"><option value="true">True</option><option value="mag">Magnetic</option><option value="grid">Grid</option></select></div>
+   <div><label class="f" for="pd">Distance</label><input type="number" id="pd" step="any" placeholder="e.g. 1500"></div>
+   <div><label class="f" for="pdu">Unit</label><select id="pdu"><option value="m">m</option><option value="km">km</option><option value="mi">mi</option><option value="ft">ft</option><option value="nmi">nmi</option></select></div>
+  </div>
+  <div id="pout"></div>
+ </div>
+</div></section>
+
+<section class="page" id="p-wpt" hidden><div class="wrap">
+ <div class="card">
+  <h2>Waypoints</h2>
+  <p class="mute small" id="wfrom"></p>
+  <div class="row"><div><input type="text" id="wnew" placeholder="Add by coordinates (any format)" autocomplete="off" spellcheck="false"></div><button class="btn pri" id="wadd">Add</button></div>
+  <div class="wlist" id="wlist"></div>
+  <div class="row" style="margin-top:12px">
+   <button class="btn" id="gpxout">Export GPX</button>
+   <label class="btn" style="flex:0 0 auto">Import GPX<input type="file" id="gpxin" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label>
+   <button class="btn" id="wclear">Delete all</button>
+  </div>
+ </div>
+ <div class="card">
+  <h2>Route</h2>
+  <p class="mute small">The route joins your waypoints in list order. Use the arrows to reorder them.</p>
+  <label class="chk"><input type="checkbox" id="rshow"> Show the route on the map</label>
+  <div id="rout"></div>
+ </div>
+ <div class="card" id="trkcard" hidden>
+  <h2>Imported tracks</h2>
+  <div id="trklist"></div>
+ </div>
+</div></section>
+
+<section class="page" id="p-sun" hidden><div class="wrap">
+ <div class="card">
+  <h2>Sun and moon</h2>
+  <div class="row">
+   <div><label class="f" for="sloc">Place</label><select id="sloc"></select></div>
+   <div><label class="f" for="sdate">Date</label><input type="date" id="sdate"></div>
+  </div>
+  <p class="mute small" id="splace"></p>
+  <div class="daybar" id="sbar"></div><div class="ticks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+  <p class="mute small">Bar: dark is night, shaded bands are astronomical, nautical and civil twilight, light is daylight. Times are in your device's time zone.</p>
+  <div id="sout"></div>
+ </div>
+ <div class="card">
+  <h2>Moon</h2>
+  <div style="display:flex;gap:16px;align-items:center"><svg id="mpic" width="84" height="84" viewBox="-1.1 -1.1 2.2 2.2"></svg><div id="mout" style="flex:1"></div></div>
+ </div>
+</div></section>
+
+<section class="page" id="p-set" hidden><div class="wrap">
+ <div class="card">
+  <h2>Settings</h2>
+  <label class="f" for="s-theme">Theme</label>
+  <select id="s-theme"><option value="night">Night</option><option value="day">Day</option><option value="red">Red light (keeps night vision)</option></select>
+  <label class="f" for="s-fmt">Coordinate format</label>
+  <select id="s-fmt"><option value="mgrs">MGRS</option><option value="utm">UTM</option><option value="dd">Decimal degrees</option><option value="dms">Degrees, minutes, seconds</option><option value="ddm">Degrees, decimal minutes</option></select>
+  <label class="f" for="s-prec">MGRS precision</label>
+  <select id="s-prec"><option value="5">1 m (10 digits)</option><option value="4">10 m (8 digits)</option><option value="3">100 m (6 digits)</option></select>
+  <label class="f" for="s-unit">Distance units</label>
+  <select id="s-unit"><option value="metric">Metric (m, km)</option><option value="imperial">Imperial (ft, mi)</option><option value="nautical">Nautical (nmi)</option></select>
+  <label class="f" for="s-ang">Bearing units</label>
+  <select id="s-ang"><option value="deg">Degrees (360)</option><option value="mil">NATO mils (6400)</option></select>
+  <label class="f" for="s-decl">Magnetic declination (degrees, east is positive)</label>
+  <input type="number" id="s-decl" step="any">
+  <p class="mute small">Look this up for your area on a current map or chart. It is used to turn true bearings into magnetic ones. Example: 4 for 4° E, −12 for 12° W.</p>
+  <label class="f" for="s-grid">Grid on the map</label>
+  <select id="s-grid"><option value="auto">MGRS when zoomed in, latitude/longitude when zoomed out</option><option value="mgrs">MGRS / UTM</option><option value="ll">Latitude / longitude</option><option value="off">Off</option></select>
+  <label class="chk"><input type="checkbox" id="s-bord"> Show country borders</label>
+  <label class="chk"><input type="checkbox" id="s-lab"> Show waypoint names on the map</label>
+  <button class="btn" id="s-reset">Reset settings</button>
+ </div>
+ <div class="card">
+  <h2>Offline maps</h2>
+  <p class="mute small">The country outlines and grid always work offline. Map tiles you view are saved automatically. To save an area before you go somewhere with no signal, move the map there and press the button: it saves the tiles for what is on screen, at this zoom and three levels closer.</p>
+  <div class="row"><button class="btn pri" id="osave">Save the area on screen</button><button class="btn" id="oclear">Delete saved tiles</button></div>
+  <p class="small" id="ostat"></p>
+ </div>
+</div></section>
+
+<section class="page" id="p-help" hidden><div class="wrap help">
+ <div class="card">
+  <h2>Using the map</h2>
+  <dl>
+   <dt>Moving around</dt><dd>Drag to move, pinch or scroll to zoom, double-tap to zoom in. The box at the top shows the coordinates of the crosshair in the middle of the screen. Tap the box to switch between MGRS, UTM, decimal degrees, degrees-minutes-seconds and degrees with decimal minutes.</dd>
+   <dt>Tap a spot</dt><dd>Shows that spot's coordinates in every format, its distance and bearing from your position (or from the map center if your location is off), and lets you save it as a waypoint.</dd>
+   <dt>Buttons</dt><dd>◎ shows your GPS position and keeps it updated. ⚑ saves the crosshair as a waypoint. 📏 starts measuring: tap points along a path to see each leg and the total.</dd>
+   <dt>Map layers</dt><dd>Topographic: contour lines, trails, roads, streams and place names, for the United States and its territories. Shaded relief: hills and mountains for the whole world. Satellite: aerial photos for the United States. Outline only: coastlines and borders, which work offline everywhere. All layers use public-domain data.</dd>
+  </dl>
+ </div>
+ <div class="card">
+  <h2>Coordinate formats</h2>
+  <dl>
+   <dt>Decimal degrees</dt><dd>Latitude and longitude as plain numbers. North and east are positive, south and west negative. 5 decimal places is about 1 m.</dd>
+   <dt>Degrees, minutes, seconds</dt><dd>Each degree has 60 minutes and each minute 60 seconds. One second of latitude is about 31 m.</dd>
+   <dt>Degrees and decimal minutes</dt><dd>Common on GPS units and in aviation and boating: 40° 42.767′ N.</dd>
+   <dt>UTM</dt><dd>Universal Transverse Mercator splits the world into 60 zones, each 6° of longitude wide. A position is the zone and latitude band (for example 18T), then the easting and northing in metres. Easting is distance from a line 500 km west of the zone's center; northing is distance from the equator (plus 10,000 km in the southern hemisphere).</dd>
+   <dt>MGRS</dt><dd>The Military Grid Reference System is UTM with each zone cut into 100 km squares named by two letters. "18S UJ 23487 06483" means zone 18, band S, square UJ, 23487 m east and 06483 m north inside the square. Fewer digits mean a bigger box: 8 digits is 10 m, 6 digits is 100 m. Always read right, then up.</dd>
+   <dt>Polar regions</dt><dd>UTM and MGRS stop at 84° N and 80° S. Closer to the poles, use latitude and longitude.</dd>
+  </dl>
+ </div>
+ <div class="card">
+  <h2>Bearings and distances</h2>
+  <dl>
+   <dt>True bearing</dt><dd>The direction measured clockwise from true north (toward the North Pole).</dd>
+   <dt>Magnetic bearing</dt><dd>What a compass shows. It differs from true north by the magnetic declination, which depends on where you are and slowly changes over time. Enter it in Settings. Magnetic = true − declination (east declination positive).</dd>
+   <dt>Grid bearing</dt><dd>Measured from grid north, the direction of the UTM/MGRS northing lines. It differs from true north by the grid convergence shown with each point, which is zero along the center of each zone.</dd>
+   <dt>Back bearing</dt><dd>The direction to go back the way you came.</dd>
+   <dt>Mils</dt><dd>NATO mils split a circle into 6400 parts. One mil is roughly 1 m of width at 1 km.</dd>
+   <dt>Distance</dt><dd>Calculated on the WGS 84 ellipsoid, the same shape GPS uses, so it is accurate to well under a metre. It is the straight-line distance over the ground, not the walking distance along a trail.</dd>
+  </dl>
+ </div>
+ <div class="card">
+  <h2>Waypoints, routes and GPX</h2>
+  <dl>
+   <dt>Waypoints</dt><dd>Saved on this device only. Each one shows its distance and bearing from your position, or from the map center if your location is off.</dd>
+   <dt>Route</dt><dd>Joins your waypoints in list order, with the distance and bearing of each leg and the total.</dd>
+   <dt>GPX</dt><dd>The standard file format for GPS units and mapping apps. Export saves your waypoints and route; import adds waypoints, routes and tracks from another app.</dd>
+  </dl>
+ </div>
+ <div class="card">
+  <h2>Sun and moon</h2>
+  <dl>
+   <dt>Sunrise and sunset</dt><dd>When the top of the sun crosses the horizon, allowing for the bending of light by the air.</dd>
+   <dt>Civil twilight</dt><dd>Sun up to 6° below the horizon: usually enough light to work outside without a lamp.</dd>
+   <dt>Nautical twilight</dt><dd>6° to 12° below: the horizon is still visible at sea and the brightest stars are out.</dd>
+   <dt>Astronomical twilight</dt><dd>12° to 18° below. After it ends the sky is fully dark.</dd>
+   <dt>Moon</dt><dd>Phase, how much of the disk is lit, and moonrise and moonset. Moon times are accurate to a few minutes.</dd>
+  </dl>
+ </div>
+ <div class="card">
+  <h2>Accuracy</h2>
+  <p class="mute">Coordinate conversions use the standard WGS 84 formulas and are accurate to a fraction of a metre. Your GPS position is only as good as your phone's GPS, shown by the circle around the dot. Always carry a paper map and compass in the field.</p>
+ </div>
+</div></section>
+</main>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const R=Math.PI/180,A=6378137,F=1/298.257223563,E2=F*(2-F),EP2=E2/(1-E2),K0=0.9996,B=A*(1-F);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const DEF={theme:'night',fmt:'mgrs',prec:5,unit:'metric',ang:'deg',decl:0,grid:'auto',bord:true,lab:true,layer:'topo',rshow:true,view:[38.5,-96,4]};
+let S=Object.assign({},DEF,LS('fm-set',{}));
+let W=LS('fm-wpts',[]),T=LS('fm-trks',[]);
+const save=()=>SV('fm-set',S),saveW=()=>SV('fm-wpts',W),saveT=()=>SV('fm-trks',T);
+function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
+function copy(t){navigator.clipboard?.writeText(t).then(()=>toast('Copied'),()=>toast('Copy blocked'))}
+
+/* ---------- geodesy ---------- */
+const BANDS='CDEFGHJKLMNPQRSTUVWX';
+function utmZone(lat,lon){let z=Math.floor((lon+180)/6)+1;if(lon>=180)z=60;
+ if(lat>=56&&lat<64&&lon>=3&&lon<12)z=32;
+ if(lat>=72&&lat<84){if(lon>=0&&lon<9)z=31;else if(lon>=9&&lon<21)z=33;else if(lon>=21&&lon<33)z=35;else if(lon>=33&&lon<42)z=37}
+ return z}
+function band(lat){if(lat<-80||lat>84)return null;return BANDS[Math.min(19,Math.floor((lat+80)/8))]}
+function toUTM(lat,lon,zone){zone=zone||utmZone(lat,lon);const l0=((zone-1)*6-180+3)*R,p=lat*R,l=lon*R;
+ const s=Math.sin(p),c=Math.cos(p),t=Math.tan(p),N=A/Math.sqrt(1-E2*s*s),T2=t*t,C=EP2*c*c,AA=c*(l-l0);
+ const e4=E2*E2,e6=e4*E2;
+ const M=A*((1-E2/4-3*e4/64-5*e6/256)*p-(3*E2/8+3*e4/32+45*e6/1024)*Math.sin(2*p)+(15*e4/256+45*e6/1024)*Math.sin(4*p)-(35*e6/3072)*Math.sin(6*p));
+ const E=K0*N*(AA+(1-T2+C)*AA**3/6+(5-18*T2+T2*T2+72*C-58*EP2)*AA**5/120)+500000;
+ let Nn=K0*(M+N*t*(AA*AA/2+(5-T2+9*C+4*C*C)*AA**4/24+(61-58*T2+T2*T2+600*C-330*EP2)*AA**6/720));
+ if(lat<0)Nn+=1e7;
+ const conv=Math.atan(Math.tan(l-l0)*s)/R;
+ return{zone,band:band(lat),E,N:Nn,south:lat<0,conv}}
+function fromUTM(zone,south,E,Nn){const x=E-500000,y=south?Nn-1e7:Nn,l0=((zone-1)*6-180+3)*R;
+ const M=y/K0,e4=E2*E2,e6=e4*E2,mu=M/(A*(1-E2/4-3*e4/64-5*e6/256)),e1=(1-Math.sqrt(1-E2))/(1+Math.sqrt(1-E2));
+ const p1=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1*e1/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu)+(1097*e1**4/512)*Math.sin(8*mu);
+ const s=Math.sin(p1),c=Math.cos(p1),t=Math.tan(p1),N1=A/Math.sqrt(1-E2*s*s),T1=t*t,C1=EP2*c*c,R1=A*(1-E2)/Math.pow(1-E2*s*s,1.5),D=x/(N1*K0);
+ const lat=p1-(N1*t/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*EP2)*D**4/24+(61+90*T1+298*C1+45*T1*T1-252*EP2-3*C1*C1)*D**6/720);
+ const lon=l0+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1*C1+8*EP2+24*T1*T1)*D**5/120)/c;
+ return[lat/R,lon/R]}
+const COLS=['ABCDEFGH','JKLMNPQR','STUVWXYZ'],ROWS='ABCDEFGHJKLMNPQRSTUV';
+const MINN={C:1.1e6,D:2e6,E:2.8e6,F:3.7e6,G:4.6e6,H:5.5e6,J:6.4e6,K:7.3e6,L:8.2e6,M:9.1e6,N:0,P:8e5,Q:1.7e6,R:2.6e6,S:3.5e6,T:4.4e6,U:5.3e6,V:6.2e6,W:7e6,X:7.9e6};
+function sq100(zone,E,Nn){const col=COLS[(zone-1)%3][Math.floor(E/1e5)-1]||'?';let r=Math.floor(Nn/1e5)%20;if(zone%2==0)r=(r+5)%20;return col+ROWS[r]}
+function toMGRS(lat,lon,prec){prec=prec??S.prec;const u=toUTM(lat,lon);if(!u.band)return null;
+ const sq=sq100(u.zone,u.E,u.N),d=10**(5-prec),e=String(Math.floor((u.E%1e5)/d)).padStart(prec,'0'),n=String(Math.floor((u.N%1e5)/d)).padStart(prec,'0');
+ return{zone:u.zone,band:u.band,sq,e,n,s:`${u.zone}${u.band} ${sq} ${e} ${n}`}}
+function fromMGRS(str){const m=str.toUpperCase().replace(/\s+/g,'').match(/^(\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z])([A-HJ-NP-V])(\d*)$/);if(!m)return null;
+ const zone=+m[1],b=m[2],d=m[5];if(zone<1||zone>60||d.length%2)return null;const k=d.length/2;if(k>5)return null;
+ const ci=COLS[(zone-1)%3].indexOf(m[3]);if(ci<0)return null;let ri=ROWS.indexOf(m[4]);if(zone%2==0)ri=(ri-5+20)%20;
+ const sc=10**(5-k),half=k?sc/2:5e4;
+ const E=(ci+1)*1e5+(k?+d.slice(0,k)*sc:0)+half;let N=ri*1e5+(k?+d.slice(k)*sc:0)+half;
+ while(N<MINN[b])N+=2e6;
+ return fromUTM(zone,'CDEFGHJKLM'.includes(b),E,N)}
+function vinInv(p1,l1,p2,l2){const L=(l2-l1)*R,U1=Math.atan((1-F)*Math.tan(p1*R)),U2=Math.atan((1-F)*Math.tan(p2*R));
+ const sU1=Math.sin(U1),cU1=Math.cos(U1),sU2=Math.sin(U2),cU2=Math.cos(U2);let lam=L,it=0,sS,cS,sig,sA,c2A,c2m,lp;
+ do{const sl=Math.sin(lam),cl=Math.cos(lam);sS=Math.hypot(cU2*sl,cU1*sU2-sU1*cU2*cl);if(sS==0)return{d:0,b1:0,b2:0};
+  cS=sU1*sU2+cU1*cU2*cl;sig=Math.atan2(sS,cS);sA=cU1*cU2*sl/sS;c2A=1-sA*sA;c2m=c2A?cS-2*sU1*sU2/c2A:0;
+  const C=F/16*c2A*(4+F*(4-3*c2A));lp=lam;lam=L+(1-C)*F*sA*(sig+C*sS*(c2m+C*cS*(-1+2*c2m*c2m)))}while(Math.abs(lam-lp)>1e-12&&++it<200);
+ if(it>=200){const d=hav(p1,l1,p2,l2);return d}
+ const u2=c2A*(A*A-B*B)/(B*B),AA=1+u2/16384*(4096+u2*(-768+u2*(320-175*u2))),BB=u2/1024*(256+u2*(-128+u2*(74-47*u2)));
+ const ds=BB*sS*(c2m+BB/4*(cS*(-1+2*c2m*c2m)-BB/6*c2m*(-3+4*sS*sS)*(-3+4*c2m*c2m)));
+ const sl=Math.sin(lam),cl=Math.cos(lam);
+ return{d:B*AA*(sig-ds),b1:(Math.atan2(cU2*sl,cU1*sU2-sU1*cU2*cl)/R+360)%360,b2:(Math.atan2(cU1*sl,-sU1*cU2+cU1*sU2*cl)/R+360)%360}}
+function hav(p1,l1,p2,l2){const dp=(p2-p1)*R,dl=(l2-l1)*R,a=Math.sin(dp/2)**2+Math.cos(p1*R)*Math.cos(p2*R)*Math.sin(dl/2)**2,d=2*6371008.8*Math.asin(Math.min(1,Math.sqrt(a)));
+ const y=Math.sin(dl)*Math.cos(p2*R),x=Math.cos(p1*R)*Math.sin(p2*R)-Math.sin(p1*R)*Math.cos(p2*R)*Math.cos(dl),b1=(Math.atan2(y,x)/R+360)%360;
+ const b2=(Math.atan2(Math.sin(dl)*Math.cos(p1*R),-Math.cos(p2*R)*Math.sin(p1*R)+Math.sin(p2*R)*Math.cos(p1*R)*Math.cos(dl))/R+360)%360;return{d,b1,b2}}
+function vinDir(p1,l1,brg,dist){const a1=brg*R,sa1=Math.sin(a1),ca1=Math.cos(a1),tU1=(1-F)*Math.tan(p1*R),cU1=1/Math.sqrt(1+tU1*tU1),sU1=tU1*cU1;
+ const s1=Math.atan2(tU1,ca1),sA=cU1*sa1,c2A=1-sA*sA,u2=c2A*(A*A-B*B)/(B*B),AA=1+u2/16384*(4096+u2*(-768+u2*(320-175*u2))),BB=u2/1024*(256+u2*(-128+u2*(74-47*u2)));
+ let sig=dist/(B*AA),sp,c2m,sS,cS,it=0;
+ do{c2m=Math.cos(2*s1+sig);sS=Math.sin(sig);cS=Math.cos(sig);const ds=BB*sS*(c2m+BB/4*(cS*(-1+2*c2m*c2m)-BB/6*c2m*(-3+4*sS*sS)*(-3+4*c2m*c2m)));sp=sig;sig=dist/(B*AA)+ds}while(Math.abs(sig-sp)>1e-12&&++it<200);
+ const x=sU1*sS-cU1*cS*ca1,p2=Math.atan2(sU1*cS+cU1*sS*ca1,(1-F)*Math.hypot(sA,x));
+ const lam=Math.atan2(sS*sa1,cU1*cS-sU1*sS*ca1),C=F/16*c2A*(4+F*(4-3*c2A)),L=lam-(1-C)*F*sA*(sig+C*sS*(c2m+C*cS*(-1+2*c2m*c2m)));
+ let l2=l1+L/R;l2=((l2+540)%360)-180;return[p2/R,l2]}
+
+/* ---------- formatting ---------- */
+const hem=(v,p,n)=>v<0?n:p;
+function dms(v,isLat){const a=Math.abs(v);let d=Math.floor(a),m=Math.floor((a-d)*60),s=((a-d)*60-m)*60;s=Math.round(s*10)/10;if(s>=60){s=0;m++}if(m>=60){m=0;d++}
+ return `${d}° ${String(m).padStart(2,'0')}′ ${s.toFixed(1).padStart(4,'0')}″ ${isLat?hem(v,'N','S'):hem(v,'E','W')}`}
+function ddm(v,isLat){const a=Math.abs(v);let d=Math.floor(a),m=Math.round((a-d)*60*1000)/1000;if(m>=60){m=0;d++}return `${d}° ${m.toFixed(3).padStart(6,'0')}′ ${isLat?hem(v,'N','S'):hem(v,'E','W')}`}
+const FMTN={mgrs:'MGRS',utm:'UTM',dd:'Decimal degrees',dms:'Degrees, minutes, seconds',ddm:'Degrees, decimal minutes'};
+function fmt(lat,lon,f){f=f||S.fmt;
+ if(f=='dd')return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+ if(f=='dms')return `${dms(lat,1)}  ${dms(lon,0)}`;
+ if(f=='ddm')return `${ddm(lat,1)}  ${ddm(lon,0)}`;
+ if(f=='utm'){const u=toUTM(lat,lon);if(!u.band)return 'Outside UTM (polar)';return `${u.zone}${u.band} ${Math.floor(u.E)} E ${Math.floor(u.N)} N`}
+ const m=toMGRS(lat,lon);return m?m.s:'Outside MGRS (polar)'}
+function dist(m){if(S.unit=='imperial')return m<1609.344?`${Math.round(m/0.3048).toLocaleString()} ft`:`${(m/1609.344).toFixed(m<16093?2:1)} mi`;
+ if(S.unit=='nautical')return `${(m/1852).toFixed(m<18520?2:1)} nmi`;
+ return m<1000?`${Math.round(m)} m`:`${(m/1000).toFixed(m<10000?2:1)} km`}
+function ang(b){b=((b%360)+360)%360;return S.ang=='mil'?`${Math.round(b*6400/360)%6400} mils`:`${b.toFixed(1)}°`}
+const card=b=>['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(((b%360)+360)%360/22.5)%16];
+const decl=()=>+S.decl||0;
+
+/* ---------- parsing ---------- */
+function parse(str){if(!str)return null;let s=str.trim();if(!s)return null;
+ const mg=fromMGRS(s);if(mg)return mg;
+ let m=s.toUpperCase().replace(/,/g,' ').match(/^(\d{1,2})\s*([C-HJ-NP-X])\s+(\d{5,7}(?:\.\d+)?)\s*(?:M?E)?\s+(\d{6,8}(?:\.\d+)?)\s*(?:M?N)?$/);
+ if(m){const z=+m[1];if(z>=1&&z<=60)return fromUTM(z,'CDEFGHJKLM'.includes(m[2]),+m[3],+m[4])}
+ m=s.match(/^\s*([-+]?\d+(?:\.\d+)?)\s*[,;\s]\s*([-+]?\d+(?:\.\d+)?)\s*$/);
+ if(m){const a=+m[1],b=+m[2];if(Math.abs(a)<=90&&Math.abs(b)<=180)return[a,b];return null}
+ const t=s.toUpperCase().replace(/[°º˚]/g,' ').replace(/[′'’]/g,' ').replace(/[″"”]|''/g,' ').replace(/,/g,' ');
+ const re=/([NSEW])?\s*([-+]?\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?(?:\s+(\d+(?:\.\d+)?))?\s*([NSEW])?/g;const parts=[];let x;
+ while((x=re.exec(t))&&parts.length<2){if(!x[2])break;let v=+x[2]+(x[3]?+x[3]/60:0)+(x[4]?+x[4]/3600:0);const h=x[1]||x[5];if(x[1]&&x[5])re.lastIndex=x.index+x[0].lastIndexOf(x[5]);if(h=='S'||h=='W')v=-Math.abs(v);parts.push({v,h});if(re.lastIndex>=t.length)break}
+ if(parts.length==2){let[a,b]=parts;if(a.h=='E'||a.h=='W'||b.h=='N'||b.h=='S')[a,b]=[b,a];if(Math.abs(a.v)<=90&&Math.abs(b.v)<=180)return[a.v,b.v]}
+ return null}
+
+/* ---------- map ---------- */
+const cv=$('cv'),cx=cv.getContext('2d');let VW=0,VH=0,DPR=1;
+const mx=lon=>(lon+180)/360*256,my=lat=>{lat=Math.max(-85.0511,Math.min(85.0511,lat));const s=Math.sin(lat*R);return(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
+const ilon=x=>x/256*360-180,ilat=y=>{const n=Math.PI-2*Math.PI*y/256;return Math.atan(Math.sinh(n))/R};
+let V={x:mx(S.view[1]),y:my(S.view[0]),z:S.view[2]};
+const LAYERS={topo:{svc:'USGSTopo',max:16},relief:{svc:'USGSShadedReliefOnly',max:13},sat:{svc:'USGSImageryOnly',max:16},outline:null};
+const tileURL=(l,z,x,y)=>`https://basemap.nationalmap.gov/arcgis/rest/services/${LAYERS[l].svc}/MapServer/tile/${z}/${y}/${x}`;
+const TC=new Map();
+function tile(l,z,x,y){const k=l+'/'+z+'/'+x+'/'+y;let t=TC.get(k);if(!t){t=new Image();t.ok=false;t.onload=()=>{t.ok=true;draw()};t.onerror=()=>{t.bad=true};t.src=tileURL(l,z,x,y);TC.set(k,t);if(TC.size>600){const first=TC.keys().next().value;TC.delete(first)}}return t}
+function peek(l,z,x,y){const t=TC.get(l+'/'+z+'/'+x+'/'+y);return t&&t.ok?t:null}
+let GEO=null,landPath=null,borderPath=null,coastPath=null,countries=[];
+function loadGeo(){const urls=['data/countries-50m.json','https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json'];
+ const tryN=i=>{if(i>=urls.length){draw();return}fetch(urls[i]).then(r=>{if(!r.ok)throw 0;return r.json()}).then(buildGeo,()=>tryN(i+1))};tryN(0)}
+function buildGeo(tp){const tr=tp.transform,arcs=tp.arcs.map(a=>{let x=0,y=0;return a.map(p=>{x+=p[0];y+=p[1];const lon=x*tr.scale[0]+tr.translate[0],lat=y*tr.scale[1]+tr.translate[1];return[mx(lon),my(lat),lon,lat]})});
+ const use=new Array(arcs.length).fill(0),ring=r=>{const out=[];for(const i of r){const a=i<0?arcs[~i].slice().reverse():arcs[i];for(let k=out.length?1:0;k<a.length;k++)out.push(a[k])}return out};
+ landPath=new Path2D();coastPath=new Path2D();borderPath=new Path2D();countries=[];
+ for(const g of tp.objects.countries.geometries){const polys=g.type=='Polygon'?[g.arcs]:g.type=='MultiPolygon'?g.arcs:[];const rings=[];
+  for(const p of polys)for(const r of p){for(const i of r)use[i<0?~i:i]++;const pts=ring(r);rings.push(pts);
+   landPath.moveTo(pts[0][0],pts[0][1]);for(let k=1;k<pts.length;k++)landPath.lineTo(pts[k][0],pts[k][1]);landPath.closePath()}
+  let bb=[999,999,-999,-999];for(const r of rings)for(const p of r){if(p[2]<bb[0])bb[0]=p[2];if(p[3]<bb[1])bb[1]=p[3];if(p[2]>bb[2])bb[2]=p[2];if(p[3]>bb[3])bb[3]=p[3]}
+  countries.push({name:g.properties&&g.properties.name,rings,bb})}
+ arcs.forEach((a,i)=>{const P=use[i]>1?borderPath:coastPath;P.moveTo(a[0][0],a[0][1]);for(let k=1;k<a.length;k++){if(Math.abs(a[k][0]-a[k-1][0])>128){P.moveTo(a[k][0],a[k][1]);continue}P.lineTo(a[k][0],a[k][1])}});
+ GEO=tp;draw()}
+function countryAt(lat,lon){for(const c of countries){if(lon<c.bb[0]||lon>c.bb[2]||lat<c.bb[1]||lat>c.bb[3])continue;let inside=false;
+ for(const r of c.rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const xi=r[i][2],yi=r[i][3],xj=r[j][2],yj=r[j][3];if((yi>lat)!=(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)inside=!inside}
+ if(inside)return c.name}return null}
+let COL={};
+function readCols(){const st=getComputedStyle(document.body);const g=k=>st.getPropertyValue(k).trim();
+ COL=S.theme=='day'?{sea:'#cfe0ec',land:'#f2efe4',coast:'#5b7083',border:'#8a6f55',grid:'rgba(30,40,60,.45)',grid2:'rgba(200,60,40,.75)',txt:'#1d2430',halo:'rgba(255,255,255,.85)'}
+ :S.theme=='red'?{sea:'#000',land:'#140202',coast:'#a1201a',border:'#7a1813',grid:'rgba(255,60,50,.35)',grid2:'rgba(255,80,60,.75)',txt:'#ff4a3d',halo:'rgba(0,0,0,.9)'}
+ :{sea:'#0b1a2a',land:'#1b2a22',coast:'#7f9bb5',border:'#b39268',grid:'rgba(220,230,245,.35)',grid2:'rgba(255,190,70,.8)',txt:'#e7edf5',halo:'rgba(10,16,26,.85)'};
+ COL.acc=g('--acc');COL.acc2=g('--acc2')}
+function resize(){DPR=Math.min(window.devicePixelRatio||1,2.5);const r=cv.getBoundingClientRect();VW=r.width;VH=r.height;cv.width=Math.round(VW*DPR);cv.height=Math.round(VH*DPR);draw()}
+const sc=()=>2**V.z;
+const toS=(x,y)=>[(x-V.x)*sc()+VW/2,(y-V.y)*sc()+VH/2];
+const toW=(sx,sy)=>[(sx-VW/2)/sc()+V.x,(sy-VH/2)/sc()+V.y];
+const ll2s=(lat,lon)=>{let[x,y]=toS(mx(lon),my(lat));const w=256*sc();while(x-VW/2>w/2)x-=w;while(VW/2-x>w/2)x+=w;return[x,y]};
+const s2ll=(sx,sy)=>{const[x,y]=toW(sx,sy);return[ilat(y),((ilon(x)+540)%360+360)%360-180]};
+function clampV(){V.z=Math.max(1,Math.min(19,V.z));V.y=Math.max(0,Math.min(256,V.y));V.x=((V.x%256)+256)%256}
+let gps=null,watch=null,follow=false,measure=[],sel=null,raf=0;
+function draw(){if(raf)return;raf=requestAnimationFrame(render)}
+function render(){raf=0;if(!VW)return;clampV();const c=cx;c.setTransform(DPR,0,0,DPR,0,0);c.fillStyle=COL.sea;c.fillRect(0,0,VW,VH);
+ const s=sc(),W0=256*s,lay=LAYERS[S.layer];
+ const wraps=[];for(let k=-2;k<=2;k++){const ox=(-V.x+k*256)*s+VW/2;if(ox<VW&&ox+W0>0)wraps.push(ox)}
+ const oy=-V.y*s+VH/2;
+ if(landPath)for(const ox of wraps){c.setTransform(DPR*s,0,0,DPR*s,DPR*ox,DPR*oy);c.fillStyle=COL.land;c.fill(landPath,'evenodd');c.strokeStyle=COL.coast;c.lineWidth=1.1/s;c.stroke(coastPath)}c.setTransform(DPR,0,0,DPR,0,0);
+ if(lay){const L=Math.max(0,Math.min(lay.max,Math.round(V.z))),n=2**L,ts=W0/n;
+  const y0=Math.max(0,Math.floor(-oy/ts)),y1=Math.min(n-1,Math.floor((VH-oy)/ts));
+  for(const ox of wraps){const x0=Math.max(0,Math.floor(-ox/ts)),x1=Math.min(n-1,Math.floor((VW-ox)/ts));
+   for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){const px=ox+tx*ts,py=oy+ty*ts,t=tile(S.layer,L,tx,ty);
+    if(t.ok){c.drawImage(t,px,py,ts+.5,ts+.5);continue}
+    for(let up=1;up<=5&&L-up>=0;up++){const f=2**up,p=peek(S.layer,L-up,tx>>up,ty>>up);if(p){const sx=(tx%f)*256/f,sy=(ty%f)*256/f;c.drawImage(p,sx,sy,256/f,256/f,px,py,ts+.5,ts+.5);break}}}}
+  if(S.theme=='red'){c.globalCompositeOperation='multiply';c.fillStyle='#ff2a1a';c.fillRect(0,0,VW,VH);c.globalCompositeOperation='source-over'}}
+ if(landPath){for(const ox of wraps){c.setTransform(DPR*s,0,0,DPR*s,DPR*ox,DPR*oy);
+   if(S.bord){c.strokeStyle=COL.border;c.lineWidth=(lay?1.6:1.1)/s;c.setLineDash([4/s,3/s]);c.stroke(borderPath);c.setLineDash([])}}
+  c.setTransform(DPR,0,0,DPR,0,0)}
+ drawGrid();drawTracks();drawRoute();drawWpts();drawMeasure();drawGPS();drawSel();
+ updReadout();updScale();S.view=[ilat(V.y),ilon(V.x),V.z];saveView()}
+let svT=0;function saveView(){clearTimeout(svT);svT=setTimeout(save,400)}
+function label(t,x,y,col,al){const c=cx;c.font='600 11.5px system-ui,sans-serif';c.textAlign=al||'left';c.textBaseline='middle';c.lineWidth=3.5;c.strokeStyle=COL.halo;c.strokeText(t,x,y);c.fillStyle=col||COL.txt;c.fillText(t,x,y)}
+function polyLL(pts,close){const c=cx;let first=true,px=0;c.beginPath();for(const p of pts){const[x,y]=ll2s(p[0],p[1]);if(!first&&Math.abs(x-px)>VW){first=true}if(first){c.moveTo(x,y);first=false}else c.lineTo(x,y);px=x}if(close)c.closePath()}
+function drawGrid(){const g=S.grid;if(g=='off')return;const useM=g=='mgrs'||(g=='auto'&&V.z>=7);
+ const[latT,lonL]=s2ll(0,0),[latB,lonR0]=s2ll(VW,VH),lonR=lonR0<lonL?lonR0+360:lonR0;
+ if(!useM){const span=Math.max(lonR-lonL,0.0001),steps=[45,30,15,10,5,2,1,.5,.25,1/6,1/12,1/60*2,1/60];let st=steps.find(v=>span/v<=8)||1/60;
+  const c=cx;c.strokeStyle=COL.grid;c.lineWidth=1;c.beginPath();
+  for(let lo=Math.ceil(lonL/st)*st;lo<=lonR;lo+=st){const[x]=ll2s(0,lo);c.moveTo(x,0);c.lineTo(x,VH)}
+  for(let la=Math.ceil(Math.max(-85,latB)/st)*st;la<=Math.min(85,latT);la+=st){const[,y]=ll2s(la,lonL);c.moveTo(0,y);c.lineTo(VW,y)}c.stroke();
+  const f=v=>st>=1?`${Math.round(Math.abs(v))}°`:st>=1/60?`${Math.floor(Math.abs(v)+1e-9)}°${String(Math.round((Math.abs(v)%1)*60)%60).padStart(2,'0')}′`:`${Math.abs(v).toFixed(3)}°`;
+  for(let lo=Math.ceil(lonL/st)*st;lo<=lonR;lo+=st){const l=((lo+540)%360)-180,[x]=ll2s(0,lo);label(f(l)+(Math.abs(l)<1e-9||Math.abs(Math.abs(l)-180)<1e-9?'':l<0?'W':'E'),x+3,VH-50)}
+  for(let la=Math.ceil(Math.max(-85,latB)/st)*st;la<=Math.min(85,latT);la+=st){const[,y]=ll2s(la,lonL);label(f(la)+(Math.abs(la)<1e-9?'':la<0?'S':'N'),4,y-7)}
+  return}
+ drawUTM(latB,latT,lonL,lonR)}
+function drawUTM(latB,latT,lonL,lonR){const c=cx,mpp=40075016.7*Math.cos(V.y?ilat(V.y)*R:0)/(256*sc());
+ const step=[100,1e3,1e4,1e5].find(v=>v/mpp>=55)||1e5;const showLab=step/mpp>70;
+ c.strokeStyle=COL.grid2;c.lineWidth=1.6;c.beginPath();
+ for(let z=Math.floor((lonL+180)/6);z<=Math.floor((lonR+180)/6);z++){const lo=z*6-180;const[x]=ll2s(0,lo);c.moveTo(x,0);c.lineTo(x,VH)}
+ for(let b=-80;b<=84;b+=8){if(b<latB-8||b>latT+8)continue;const[,y]=ll2s(b,lonL);c.moveTo(0,y);c.lineTo(VW,y)}c.stroke();
+ if(V.z<6)return;
+ const la0=Math.max(-80,latB),la1=Math.min(84,latT);if(la0>=la1)return;
+ c.strokeStyle=COL.grid;c.lineWidth=step==1e5?1.4:1;
+ for(let zi=Math.floor((lonL+180)/6);zi<=Math.floor((lonR+180)/6);zi++){const zone=((zi%60)+60)%60+1,lw=zi*6-180,le=lw+6,lo0=Math.max(lw,lonL),lo1=Math.min(le,lonR);if(lo0>=lo1)continue;
+  const south=(la0+la1)/2<0,corners=[[la0,lo0],[la0,lo1],[la1,lo0],[la1,lo1],[(la0+la1)/2,(lo0+lo1)/2],[la0,(lw+le)/2],[la1,(lw+le)/2]].map(p=>toUTM(p[0],p[1],zone));
+  const fixN=u=>south&&!u.south?u.N:(!south&&u.south?u.N-1e7:u.N);
+  let e0=Math.min(...corners.map(u=>u.E)),e1=Math.max(...corners.map(u=>u.E)),n0=Math.min(...corners.map(fixN)),n1=Math.max(...corners.map(fixN));
+  const cnt=((e1-e0)/step)*((n1-n0)/step);if(cnt>2500)continue;
+  const inZone=(la,lo)=>{lo=((lo-lw)%360+360)%360+lw;return lo>=lw-1e-9&&lo<=le+1e-9&&la>=-80&&la<=84};
+  const line=(ptsFn)=>{let pen=false;for(const[la,lo]of ptsFn){if(!inZone(la,lo)){pen=false;continue}const[x,y]=ll2s(la,lo);if(!pen){c.moveTo(x,y);pen=true}else c.lineTo(x,y)}};
+  const ns=Math.max(8,Math.ceil((n1-n0)/step)*2),es=Math.max(8,Math.ceil((e1-e0)/step)*2);
+  c.beginPath();
+  for(let e=Math.ceil(e0/step)*step;e<=e1;e+=step){const pts=[];for(let i=0;i<=ns;i++){const n=n0+(n1-n0)*i/ns;pts.push(fromUTM(zone,south,e,n))}line(pts)}
+  for(let n=Math.ceil(n0/step)*step;n<=n1;n+=step){const pts=[];for(let i=0;i<=es;i++){const e=e0+(e1-e0)*i/es;pts.push(fromUTM(zone,south,e,n))}line(pts)}
+  c.stroke();
+  if(showLab){const lab=v=>step>=1e4?String(Math.round((v%1e5)/1e3)).padStart(2,'0'):String(Math.round((v%1e5)/step)).padStart(step==1e3?2:3,'0');
+   for(let e=Math.ceil(e0/step)*step;e<=e1;e+=step){const p=fromUTM(zone,south,e,n0+(n1-n0)*.02);const[x,y]=ll2s(...p);if(inZone(...p)&&x>4&&x<VW-4){const[la]=s2ll(x,VH-62);const q=fromUTM(zone,south,e,fixN(toUTM(la,p[1],zone)));const[qx]=ll2s(...q);label(step==1e5?String(e/1e3)+'k':lab(e),qx+2,VH-62)}}
+   for(let n=Math.ceil(n0/step)*step;n<=n1;n+=step){const p=fromUTM(zone,south,e0,n);const q=fromUTM(zone,south,toUTM(p[0],Math.max(lo0,lonL)+(lo1-lo0)*0+0.0001,zone).E,n);const[x,y]=ll2s(...q);if(y>70&&y<VH-60&&inZone(...q))label(step==1e5?String(n/1e3)+'k':lab(n),Math.max(4,x+3),y-7)}}
+  if(step>=1e4||V.z>=9){const sstep=1e5;for(let e=Math.floor(e0/sstep)*sstep;e<e1;e+=sstep)for(let n=Math.floor(n0/sstep)*sstep;n<n1;n+=sstep){const p=fromUTM(zone,south,e+sstep/2,n+sstep/2);if(!inZone(...p))continue;const[x,y]=ll2s(...p);if(x<0||x>VW||y<60||y>VH-40)continue;label(sq100(zone,e+sstep/2,(south?n+1e7:n)+sstep/2),x,y,COL.grid2,'center')}}}}
+function marker(x,y,col){const c=cx;c.beginPath();c.arc(x,y,6.5,0,7);c.fillStyle=col;c.fill();c.lineWidth=2;c.strokeStyle=COL.halo;c.stroke()}
+function drawWpts(){W.forEach((w,i)=>{const[x,y]=ll2s(w.lat,w.lon);if(x<-30||x>VW+30||y<-30||y>VH+30)return;marker(x,y,COL.acc);if(S.lab)label(w.name,x+10,y)})}
+function drawRoute(){if(!S.rshow||W.length<2)return;const c=cx;c.strokeStyle=COL.acc;c.lineWidth=2.5;c.setLineDash([8,6]);polyLL(geoLine(W.map(w=>[w.lat,w.lon])));c.stroke();c.setLineDash([])}
+function drawTracks(){const c=cx;c.strokeStyle=COL.acc2;c.lineWidth=2.5;for(const t of T){if(t.hide)continue;polyLL(t.pts);c.stroke()}}
+function geoLine(pts){const out=[];for(let i=0;i<pts.length;i++){if(i){const[a,b]=[pts[i-1],pts[i]],d=hav(a[0],a[1],b[0],b[1]).d,n=Math.min(64,Math.ceil(d/50000));for(let k=1;k<n;k++){const r=vinInv(a[0],a[1],b[0],b[1]);out.push(vinDir(a[0],a[1],r.b1,r.d*k/n))}}out.push(pts[i])}return out}
+function drawMeasure(){if(!measure.length)return;const c=cx;c.strokeStyle=COL.acc2;c.lineWidth=3;polyLL(geoLine(measure));c.stroke();measure.forEach(p=>{const[x,y]=ll2s(p[0],p[1]);c.beginPath();c.arc(x,y,4.5,0,7);c.fillStyle=COL.acc2;c.fill()})}
+function drawGPS(){if(!gps)return;const c=cx,[x,y]=ll2s(gps.lat,gps.lon),mpp=40075016.7*Math.cos(gps.lat*R)/(256*sc()),r=gps.acc/mpp;
+ if(r>8){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle='rgba(78,168,255,.15)';c.fill();c.strokeStyle='rgba(78,168,255,.6)';c.lineWidth=1;c.stroke()}
+ c.beginPath();c.arc(x,y,7,0,7);c.fillStyle=S.theme=='red'?'#ff6a5c':'#4ea8ff';c.fill();c.lineWidth=2.5;c.strokeStyle='#fff';c.stroke()}
+function drawSel(){if(!sel)return;const[x,y]=ll2s(sel[0],sel[1]),c=cx;c.strokeStyle=COL.txt;c.lineWidth=2;c.beginPath();c.arc(x,y,9,0,7);c.moveTo(x-15,y);c.lineTo(x-5,y);c.moveTo(x+5,y);c.lineTo(x+15,y);c.moveTo(x,y-15);c.lineTo(x,y-5);c.moveTo(x,y+5);c.lineTo(x,y+15);c.stroke()}
+const FORDER=['mgrs','utm','dd','dms','ddm'];
+function updReadout(){const[la,lo]=[ilat(V.y),ilon(V.x)];$('rfmt').textContent=FMTN[S.fmt]+' · center';$('rval').textContent=fmt(la,lo)}
+function updScale(){const la=ilat(V.y),mpp=40075016.7*Math.cos(la*R)/(256*sc());const tgt=110*mpp;const nice=[1,2,5];let best=1;
+ const mul=S.unit=='imperial'?(tgt<1609?0.3048:1609.344):S.unit=='nautical'?1852:1;const u=S.unit=='imperial'?(tgt<1609?'ft':'mi'):S.unit=='nautical'?'nmi':(tgt<1000?'m':'km');
+ const um=u=='km'?1000:mul,v=tgt/um;const p=10**Math.floor(Math.log10(v));for(const n of nice)if(n*p<=v)best=n*p;
+ $('scl').textContent=`${best} ${u}`;$('sclb').style.width=(best*um/mpp)+'px'}
+/* interaction */
+const ptrs=new Map();let drag=null,lastTap=0,pinch=null,moved=false;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);moved=false;
+ if(ptrs.size==1){drag={x:e.offsetX,y:e.offsetY,vx:V.x,vy:V.y,t:Date.now()};cv.classList.add('dragging')}
+ if(ptrs.size==2){const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:V.z,c:[(a[0]+b[0])/2,(a[1]+b[1])/2],w:toW((a[0]+b[0])/2,(a[1]+b[1])/2)};drag=null}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);
+ if(pinch&&ptrs.size==2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);V.z=pinch.z+Math.log2(d/pinch.d);const cxp=(a[0]+b[0])/2,cyp=(a[1]+b[1])/2;V.x=pinch.w[0]-(cxp-VW/2)/sc();V.y=pinch.w[1]-(cyp-VH/2)/sc();moved=true;follow=false;draw();return}
+ if(drag){const dx=e.offsetX-drag.x,dy=e.offsetY-drag.y;if(Math.hypot(dx,dy)>5)moved=true;if(moved){V.x=drag.vx-dx/sc();V.y=drag.vy-dy/sc();follow=false;draw()}}});
+function up(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);cv.classList.remove('dragging');
+ if(pinch&&ptrs.size<2){pinch=null;drag=null;return}
+ if(drag&&!moved&&Date.now()-drag.t<500){const now=Date.now();if(now-lastTap<300){zoomAt(1,e.offsetX,e.offsetY);lastTap=0;hideInfo()}else{lastTap=now;const p=s2ll(e.offsetX,e.offsetY);setTimeout(()=>{if(lastTap==now)tapAt(p)},300)}}drag=null}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(-e.deltaY*(e.deltaMode?0.05:0.0022),e.offsetX,e.offsetY)},{passive:false});
+function zoomAt(dz,sx,sy){const w=toW(sx,sy);V.z=Math.max(1,Math.min(19,V.z+dz));V.x=w[0]-(sx-VW/2)/sc();V.y=w[1]-(sy-VH/2)/sc();draw()}
+$('zin').onclick=()=>zoomAt(1,VW/2,VH/2);$('zout').onclick=()=>zoomAt(-1,VW/2,VH/2);
+$('readout').onclick=()=>{S.fmt=FORDER[(FORDER.indexOf(S.fmt)+1)%5];save();syncSet();draw();if(sel)tapAt(sel)};
+function goTo(lat,lon,z){V.x=mx(lon);V.y=my(lat);if(z)V.z=Math.max(V.z,z);tab('map');draw()}
+function origin(){return gps?[gps.lat,gps.lon,'your position']:[ilat(V.y),ilon(V.x),'the map center']}
+function rel(lat,lon,o){o=o||origin();const r=vinInv(o[0],o[1],lat,lon);if(r.d<0.5)return '';const u=toUTM(o[0],o[1]);
+ return `${dist(r.d)} · ${ang(r.b1)} true · ${ang(r.b1-decl())} mag · ${ang(r.b1-u.conv)} grid (${card(r.b1)}) from ${o[2]}`}
+function ptTable(lat,lon){const u=toUTM(lat,lon),mg=toMGRS(lat,lon);const rows=[['MGRS',mg?mg.s:'Polar: not used'],['UTM',u.band?`${u.zone}${u.band} ${u.E.toFixed(0)} E ${u.N.toFixed(0)} N`:'Polar: not used'],['Decimal',`${lat.toFixed(6)}, ${lon.toFixed(6)}`],['DMS',`${dms(lat,1)}  ${dms(lon,0)}`],['DDM',`${ddm(lat,1)}  ${ddm(lon,0)}`]];
+ if(u.band)rows.push(['Grid convergence',`${u.conv>=0?'+':''}${u.conv.toFixed(2)}° (grid north is ${Math.abs(u.conv).toFixed(2)}° ${u.conv>=0?'east':'west'} of true north)`]);
+ const cn=countryAt(lat,lon);if(cn)rows.push(['Country',esc(cn)]);
+ return `<table class="kv">${rows.map(r=>`<tr><td>${r[0]}</td><td class="v copy" title="Tap to copy">${r[1]}</td></tr>`).join('')}</table>`}
+function wire(el){el.querySelectorAll('.copy').forEach(td=>td.onclick=()=>copy(td.textContent))}
+function tapAt(p){if(measOn){measure.push(p);showMeasure();draw();return}sel=p;const[lat,lon]=p,r=rel(lat,lon);
+ const info=$('info');info.hidden=false;info.innerHTML=`<button class="x" aria-label="Close">×</button><b>${esc(fmt(lat,lon))}</b>${r?`<div class="small mute">${esc(r)}</div>`:''}<details class="small"><summary>All formats</summary>${ptTable(lat,lon)}</details><div class="acts"><button class="btn pri" data-a="save">Save waypoint</button><button class="btn" data-a="copy">Copy</button><button class="btn" data-a="center">Center here</button><button class="btn" data-a="sun">Sun &amp; moon here</button></div>`;
+ wire(info);info.querySelector('.x').onclick=hideInfo;
+ info.querySelector('[data-a=save]').onclick=()=>{addW(lat,lon);hideInfo()};
+ info.querySelector('[data-a=copy]').onclick=()=>copy(fmt(lat,lon));
+ info.querySelector('[data-a=center]').onclick=()=>{V.x=mx(lon);V.y=my(lat);draw()};
+ info.querySelector('[data-a=sun]').onclick=()=>{sunPlace=[lat,lon,'Selected point'];tab('sun')};draw()}
+function hideInfo(){$('info').hidden=true;sel=null;draw()}
+let measOn=false;
+$('meas').onclick=()=>{measOn=!measOn;$('meas').setAttribute('aria-pressed',measOn);measure=[];if(measOn){sel=null;showMeasure()}else hideInfo();draw()};
+function showMeasure(){const info=$('info');info.hidden=false;let tot=0,legs=[];for(let i=1;i<measure.length;i++){const r=vinInv(...measure[i-1],...measure[i]);tot+=r.d;legs.push(r)}
+ const last=legs[legs.length-1];
+ info.innerHTML=`<button class="x" aria-label="Stop measuring">×</button><b>Measure</b><div>${measure.length<2?'<span class="mute">Tap points on the map along your path.</span>':`Total <b>${dist(tot)}</b> over ${legs.length} leg${legs.length>1?'s':''}<div class="small mute">Last leg: ${dist(last.d)} at ${ang(last.b1)} true, ${ang(last.b1-decl())} mag</div>`}</div><div class="acts"><button class="btn" data-a="undo" ${measure.length?'':'disabled'}>Undo</button><button class="btn" data-a="clear">Clear</button>${measure.length>1?'<button class="btn" data-a="save">Save as waypoints</button>':''}</div>`;
+ info.querySelector('.x').onclick=()=>$('meas').click();
+ info.querySelector('[data-a=undo]').onclick=()=>{measure.pop();showMeasure();draw()};
+ info.querySelector('[data-a=clear]').onclick=()=>{measure=[];showMeasure();draw()};
+ const sv=info.querySelector('[data-a=save]');if(sv)sv.onclick=()=>{measure.forEach((p,i)=>addW(p[0],p[1],'Leg point '+(i+1),true));toast('Saved '+measure.length+' waypoints')}}
+$('addc').onclick=()=>addW(ilat(V.y),ilon(V.x));
+$('loc').onclick=()=>{if(!navigator.geolocation){toast('Location is not available on this device');return}
+ if(watch!=null&&follow){navigator.geolocation.clearWatch(watch);watch=null;gps=null;follow=false;$('loc').setAttribute('aria-pressed','false');draw();return}
+ follow=true;$('loc').setAttribute('aria-pressed','true');if(gps){goTo(gps.lat,gps.lon,14);return}
+ watch=navigator.geolocation.watchPosition(p=>{const first=!gps;gps={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy,alt:p.coords.altitude,t:p.timestamp};if(first||follow){V.x=mx(gps.lon);V.y=my(gps.lat);if(first)V.z=Math.max(V.z,14)}draw();if(curTab=='wpt')renderW()},
+  err=>{toast(err.code==1?'Location permission was denied':'Could not get your location');$('loc').setAttribute('aria-pressed','false');watch=null;follow=false},{enableHighAccuracy:true,maximumAge:5000,timeout:20000})};
+$('layer').onchange=e=>{S.layer=e.target.value;save();draw()};
+
+/* ---------- waypoints ---------- */
+function addW(lat,lon,name,quiet){const n=name||('WP'+String(W.length+1).padStart(2,'0'));W.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:n,lat,lon,t:Date.now()});saveW();draw();if(!quiet)toast('Saved '+n);if(curTab=='wpt')renderW()}
+function renderW(){const o=origin();$('wfrom').textContent=W.length?`Distances and bearings are from ${o[2]}.`:'No waypoints yet. Tap the map and choose Save waypoint, press ⚑ on the map, or type coordinates below.';
+ $('wlist').innerHTML=W.map((w,i)=>`<div class="w"><span class="dot"></span><div class="n"><b>${esc(w.name)}</b><span>${esc(fmt(w.lat,w.lon))}</span><div class="small mute">${esc(rel(w.lat,w.lon,o))}</div></div>
+  <button class="ib" data-a="go" data-i="${i}" aria-label="Show on map">⌖</button><button class="ib" data-a="up" data-i="${i}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="ib" data-a="dn" data-i="${i}" aria-label="Move down" ${i<W.length-1?'':'disabled'}>↓</button><button class="ib" data-a="ed" data-i="${i}" aria-label="Rename">✎</button><button class="ib" data-a="rm" data-i="${i}" aria-label="Delete">✕</button></div>`).join('');
+ $('wlist').querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,w=W[i];
+  if(b.dataset.a=='go')goTo(w.lat,w.lon,13);
+  if(b.dataset.a=='up'){[W[i-1],W[i]]=[W[i],W[i-1]]}
+  if(b.dataset.a=='dn'){[W[i+1],W[i]]=[W[i],W[i+1]]}
+  if(b.dataset.a=='ed'){const n=prompt('Waypoint name',w.name);if(n&&n.trim())w.name=n.trim().slice(0,60)}
+  if(b.dataset.a=='rm'){if(!confirm('Delete '+w.name+'?'))return;W.splice(i,1)}
+  if(b.dataset.a!='go'){saveW();renderW();draw()}});
+ let tot=0;const legs=[];for(let i=1;i<W.length;i++){const r=vinInv(W[i-1].lat,W[i-1].lon,W[i].lat,W[i].lon);tot+=r.d;legs.push(`<tr><td>${esc(W[i-1].name)} → ${esc(W[i].name)}</td><td class="v">${dist(r.d)} · ${ang(r.b1)} true · ${ang(r.b1-decl())} mag</td></tr>`)}
+ $('rout').innerHTML=W.length<2?'<p class="mute small">Add at least two waypoints to make a route.</p>':`<p>Total <b>${dist(tot)}</b> over ${W.length-1} leg${W.length>2?'s':''}.</p><table class="kv">${legs.join('')}</table>`;
+ $('rshow').checked=S.rshow;
+ $('trkcard').hidden=!T.length;$('trklist').innerHTML=T.map((t,i)=>{let d=0;for(let k=1;k<t.pts.length;k++)d+=hav(...t.pts[k-1],...t.pts[k]).d;return `<div class="w" style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)"><div style="flex:1"><b>${esc(t.name)}</b><div class="small mute">${t.pts.length} points · ${dist(d)}</div></div><button class="ib" data-t="go" data-i="${i}" aria-label="Show on map">⌖</button><button class="ib" data-t="rm" data-i="${i}" aria-label="Delete">✕</button></div>`}).join('');
+ $('trklist').querySelectorAll('button').forEach(b=>b.onclick=()=>{const t=T[+b.dataset.i];if(b.dataset.t=='go'){const p=t.pts[Math.floor(t.pts.length/2)];goTo(p[0],p[1],12)}else{T.splice(+b.dataset.i,1);saveT();renderW();draw()}})}
+$('wadd').onclick=()=>{const p=parse($('wnew').value);if(!p){toast('Could not read those coordinates');return}addW(p[0],p[1]);$('wnew').value=''};
+$('wnew').onkeydown=e=>{if(e.key=='Enter')$('wadd').click()};
+$('wclear').onclick=()=>{if(W.length&&confirm('Delete all '+W.length+' waypoints?')){W=[];saveW();renderW();draw()}};
+$('rshow').onchange=e=>{S.rshow=e.target.checked;save();draw()};
+const xe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+$('gpxout').onclick=()=>{if(!W.length&&!T.length){toast('Nothing to export yet');return}
+ let g=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Field Map" xmlns="http://www.topografix.com/GPX/1/1">\n`;
+ for(const w of W)g+=` <wpt lat="${w.lat.toFixed(7)}" lon="${w.lon.toFixed(7)}"><name>${xe(w.name)}</name><time>${new Date(w.t).toISOString()}</time></wpt>\n`;
+ if(W.length>1){g+=` <rte><name>Route</name>\n`;for(const w of W)g+=`  <rtept lat="${w.lat.toFixed(7)}" lon="${w.lon.toFixed(7)}"><name>${xe(w.name)}</name></rtept>\n`;g+=` </rte>\n`}
+ for(const t of T){g+=` <trk><name>${xe(t.name)}</name><trkseg>\n`;for(const p of t.pts)g+=`  <trkpt lat="${p[0].toFixed(7)}" lon="${p[1].toFixed(7)}"/>\n`;g+=` </trkseg></trk>\n`}
+ g+='</gpx>\n';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([g],{type:'application/gpx+xml'}));a.download='waypoints.gpx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
+$('gpxin').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(txt=>{const d=new DOMParser().parseFromString(txt,'application/xml');if(d.querySelector('parsererror')){toast('That file is not valid GPX');return}
+ let nw=0,nt=0;const ll=el=>[+el.getAttribute('lat'),+el.getAttribute('lon')],nm=(el,dflt)=>(el.querySelector(':scope>name')?.textContent||dflt).trim().slice(0,60);
+ d.querySelectorAll('wpt').forEach(el=>{const[la,lo]=ll(el);if(isFinite(la)&&isFinite(lo)){addW(la,lo,nm(el,'WP'+(W.length+1)),true);nw++}});
+ d.querySelectorAll('rte').forEach((r,i)=>{const pts=[...r.querySelectorAll('rtept')].map(ll).filter(p=>isFinite(p[0])&&isFinite(p[1]));if(pts.length>1){T.push({name:nm(r,'Route '+(i+1)),pts});nt++}});
+ d.querySelectorAll('trk').forEach((t,i)=>{const pts=[...t.querySelectorAll('trkpt')].map(ll).filter(p=>isFinite(p[0])&&isFinite(p[1]));if(pts.length>1){let step=Math.ceil(pts.length/5000);T.push({name:nm(t,'Track '+(i+1)),pts:pts.filter((p,k)=>k%step==0)});nt++}});
+ saveT();renderW();draw();toast(`Imported ${nw} waypoint${nw==1?'':'s'} and ${nt} track${nt==1?'':'s'}`)});e.target.value=''};
+
+/* ---------- converter ---------- */
+function conv(){const v=$('cin').value,p=parse(v),o=$('cout');if(!v.trim()){o.innerHTML='';return}
+ if(!p){o.innerHTML='<p class="mute">Could not read those coordinates yet. Check the format examples above.</p>';return}
+ o.innerHTML=ptTable(p[0],p[1])+`<div class="row" style="margin-top:10px"><button class="btn pri" id="cgo">Show on map</button><button class="btn" id="csv">Save waypoint</button></div>`;wire(o);
+ $('cgo').onclick=()=>{goTo(p[0],p[1],13);tapAt(p)};$('csv').onclick=()=>addW(p[0],p[1])}
+$('cin').oninput=conv;
+$('cgps').onclick=()=>{if(!navigator.geolocation)return toast('Location is not available');navigator.geolocation.getCurrentPosition(p=>{$('cin').value=`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`;conv()},()=>toast('Could not get your location'),{enableHighAccuracy:true,timeout:20000})};
+$('cctr').onclick=()=>{$('cin').value=`${ilat(V.y).toFixed(6)}, ${ilon(V.x).toFixed(6)}`;conv()};
+function dcalc(){const a=parse($('da').value),b=parse($('db').value),o=$('dout');if(!a||!b){o.innerHTML=($('da').value&&$('db').value)?'<p class="mute">Could not read one of the points.</p>':'';return}
+ const r=vinInv(a[0],a[1],b[0],b[1]),u=toUTM(a[0],a[1]);
+ o.innerHTML=`<table class="kv"><tr><td>Distance</td><td class="v">${dist(r.d)} (${r.d.toFixed(1)} m)</td></tr><tr><td>Bearing, true</td><td class="v">${ang(r.b1)} (${card(r.b1)})</td></tr><tr><td>Bearing, magnetic</td><td class="v">${ang(r.b1-decl())}</td></tr><tr><td>Bearing, grid</td><td class="v">${ang(r.b1-u.conv)}</td></tr><tr><td>Back bearing, true</td><td class="v">${ang(r.b2+180)}</td></tr></table>`}
+$('da').oninput=dcalc;$('db').oninput=dcalc;
+function pcalc(){const a=parse($('pa').value),b=parseFloat($('pb').value),d=parseFloat($('pd').value),o=$('pout');if(!a||!isFinite(b)||!isFinite(d)){o.innerHTML='';return}
+ const m=d*{m:1,km:1000,mi:1609.344,ft:0.3048,nmi:1852}[$('pdu').value];let bt=b;const t=$('pbt').value;if(S.ang=='mil')bt=b*360/6400;
+ if(t=='mag')bt+=decl();if(t=='grid')bt+=toUTM(a[0],a[1]).conv;const p=vinDir(a[0],a[1],bt,m);
+ o.innerHTML=ptTable(p[0],p[1])+`<div class="row" style="margin-top:10px"><button class="btn pri" id="pgo">Show on map</button><button class="btn" id="psv">Save waypoint</button></div>`;wire(o);
+ $('pgo').onclick=()=>{goTo(p[0],p[1],13);tapAt(p)};$('psv').onclick=()=>addW(p[0],p[1])}
+['pa','pb','pd'].forEach(i=>$(i).oninput=pcalc);['pbt','pdu'].forEach(i=>$(i).onchange=pcalc);
+
+/* ---------- sun & moon ---------- */
+const jd=d=>d.getTime()/86400000+2440587.5;
+function sunPos(d){const T2=(jd(d)-2451545)/36525,L0=((280.46646+T2*(36000.76983+0.0003032*T2))%360+360)%360,M=357.52911+T2*(35999.05029-0.0001537*T2),e=0.016708634-T2*(0.000042037+0.0000001267*T2);
+ const Mr=M*R,C=Math.sin(Mr)*(1.914602-T2*(0.004817+0.000014*T2))+Math.sin(2*Mr)*(0.019993-0.000101*T2)+Math.sin(3*Mr)*0.000289;
+ const om=125.04-1934.136*T2,lam=L0+C-0.00569-0.00478*Math.sin(om*R),eps0=23+(26+(21.448-T2*(46.815+T2*(0.00059-T2*0.001813)))/60)/60,eps=eps0+0.00256*Math.cos(om*R);
+ const dec=Math.asin(Math.sin(eps*R)*Math.sin(lam*R)),y=Math.tan(eps*R/2)**2;
+ const eqt=4/R*(y*Math.sin(2*L0*R)-2*e*Math.sin(Mr)+4*e*y*Math.sin(Mr)*Math.cos(2*L0*R)-0.5*y*y*Math.sin(4*L0*R)-1.25*e*e*Math.sin(2*Mr));
+ return{dec,eqt,lam}}
+function sunEvent(day,lat,lon,zen,rise){let t=new Date(day.getTime()+12*3600e3);
+ for(let i=0;i<3;i++){const{dec,eqt}=sunPos(t),c=(Math.cos(zen*R)-Math.sin(lat*R)*Math.sin(dec))/(Math.cos(lat*R)*Math.cos(dec));if(c>1)return 'never';if(c<-1)return 'always';
+  const ha=Math.acos(c)/R,noon=720-4*lon-eqt,min=rise?noon-4*ha:noon+4*ha;const d0=Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate());t=new Date(d0+min*60e3)}
+ return t}
+function solarNoon(day,lon){const d0=Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate());let t=new Date(d0+(720-4*lon)*60e3);for(let i=0;i<2;i++){const{eqt}=sunPos(t);t=new Date(d0+(720-4*lon-eqt)*60e3)}return t}
+function sunAlt(t,lat,lon){const{dec,eqt}=sunPos(t),mins=t.getUTCHours()*60+t.getUTCMinutes()+t.getUTCSeconds()/60,tst=mins+eqt+4*lon,ha=(tst/4-180)*R;
+ const sa=Math.sin(lat*R)*Math.sin(dec)+Math.cos(lat*R)*Math.cos(dec)*Math.cos(ha),alt=Math.asin(sa);
+ const az=Math.atan2(Math.sin(ha),Math.cos(ha)*Math.sin(lat*R)-Math.tan(dec)*Math.cos(lat*R))/R+180;return{alt:alt/R,az:(az+360)%360}}
+function moonPos(t){const d=jd(t)-2451545,L=(218.316+13.176396*d)*R,M=(134.963+13.064993*d)*R,Fm=(93.272+13.229350*d)*R;
+ const lon=L+6.289*R*Math.sin(M),lat=5.128*R*Math.sin(Fm),dist=385001-20905*Math.cos(M),e=23.4397*R;
+ const ra=Math.atan2(Math.sin(lon)*Math.cos(e)-Math.tan(lat)*Math.sin(e),Math.cos(lon)),dec=Math.asin(Math.sin(lat)*Math.cos(e)+Math.cos(lat)*Math.sin(e)*Math.sin(lon));return{ra,dec,dist,lon}}
+function moonAlt(t,la,lo){const m=moonPos(t),d=jd(t)-2451545,th=(280.16+360.9856235*d)*R+lo*R,H=th-m.ra;let h=Math.asin(Math.sin(la*R)*Math.sin(m.dec)+Math.cos(la*R)*Math.cos(m.dec)*Math.cos(H));
+ h-=Math.asin(6378.14/m.dist)*Math.cos(h);return h/R}
+function moonRiseSet(day,la,lo){const out={rise:null,set:null};const h0=-0.833+0.25*0;let prev=moonAlt(day,la,lo);
+ for(let m=10;m<=1440;m+=10){const t=new Date(day.getTime()+m*60e3),h=moonAlt(t,la,lo);
+  if((prev-h0)*(h-h0)<=0&&prev!=h){const fr=(h0-prev)/(h-prev),tt=new Date(t.getTime()-(1-fr)*600e3);if(h>prev){if(!out.rise)out.rise=tt}else if(!out.set)out.set=tt}prev=h}
+ out.up=out.rise||out.set?null:prev>h0;return out}
+function moonPhase(t){const s=sunPos(t),m=moonPos(t),el=((m.lon/R-s.lam)%360+360)%360,ill=(1-Math.cos(el*R))/2;
+ const names=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'];return{el,ill,name:names[Math.round(el/45)%8],age:el/360*29.530589}}
+let sunPlace=null;
+function tm(t){if(t=='never')return 'does not happen today';if(t=='always')return 'all day';if(!t)return '—';return t.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+function renderSun(){const sl=$('sloc'),opts=[['ctr','Map center'],...(gps?[['gps','My location']]:[]),...(sunPlace?[['pick',sunPlace[2]]]:[]),...W.map((w,i)=>['w'+i,w.name])];
+ const cur=sl.value||(sunPlace?'pick':'ctr');sl.innerHTML=opts.map(o=>`<option value="${o[0]}">${esc(o[1])}</option>`).join('');sl.value=opts.some(o=>o[0]==cur)?cur:'ctr';
+ const v=sl.value,P=v=='gps'?[gps.lat,gps.lon]:v=='pick'?sunPlace:v[0]=='w'?[W[+v.slice(1)].lat,W[+v.slice(1)].lon]:[ilat(V.y),ilon(V.x)];const[la,lo]=P;
+ if(!$('sdate').value){const n=new Date();$('sdate').value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`}
+ const[yy,mm,dd]=$('sdate').value.split('-').map(Number),day=new Date(Date.UTC(yy,mm-1,dd)),local0=new Date(yy,mm-1,dd);
+ $('splace').textContent=fmt(la,lo);
+ const ev={};for(const[k,z]of[['sun',90.833],['civ',96],['nau',102],['ast',108]]){ev[k+'R']=sunEvent(day,la,lo,z,1);ev[k+'S']=sunEvent(day,la,lo,z,0)}
+ const noon=solarNoon(day,lo),na=sunAlt(noon,la,lo),now=new Date(),cur2=sunAlt(now,la,lo);
+ const len=(a,b)=>a instanceof Date&&b instanceof Date?((b-a)/36e5):null,dl=len(ev.sunR,ev.sunS),hm=h=>h==null?'':`${Math.floor(h)} h ${String(Math.round((h%1)*60)).padStart(2,'0')} min`;
+ const segs=[];for(let m=0;m<1440;m+=10){const a=sunAlt(new Date(local0.getTime()+(m+5)*60e3),la,lo).alt;segs.push(a>-0.833?3:a>-6?2:a>-12?1:a>-18?0.5:0)}
+ const cols=S.theme=='red'?['#000','#1a0303','#3a0808','#601010','#a02018']:S.theme=='day'?['#1d2a45','#2f4470','#5a77a8','#9fb7d9','#ffe7a3']:['#05090f','#101c33','#22355c','#3d5d8f','#f0c75e'];
+ $('sbar').innerHTML=segs.map(v=>`<div style="flex:1;background:${cols[v==3?4:v==2?3:v==1?2:v==.5?1:0]}"></div>`).join('');
+ $('sout').innerHTML=`<table class="kv">
+ <tr><td>Astronomical dawn</td><td class="v">${tm(ev.astR)}</td></tr><tr><td>Nautical dawn</td><td class="v">${tm(ev.nauR)}</td></tr><tr><td>Civil dawn</td><td class="v">${tm(ev.civR)}</td></tr>
+ <tr><td>Sunrise</td><td class="v"><b>${tm(ev.sunR)}</b></td></tr><tr><td>Solar noon</td><td class="v">${tm(noon)} · sun ${na.alt.toFixed(1)}° high</td></tr><tr><td>Sunset</td><td class="v"><b>${tm(ev.sunS)}</b></td></tr>
+ <tr><td>Civil dusk</td><td class="v">${tm(ev.civS)}</td></tr><tr><td>Nautical dusk</td><td class="v">${tm(ev.nauS)}</td></tr><tr><td>Astronomical dusk</td><td class="v">${tm(ev.astS)}</td></tr>
+ <tr><td>Day length</td><td class="v">${dl!=null?hm(dl):ev.sunR=='always'?'24 h (midnight sun)':ev.sunR=='never'?'0 h (polar night)':'—'}</td></tr>
+ <tr><td>Sun right now</td><td class="v">${cur2.alt.toFixed(1)}° ${cur2.alt>=0?'above':'below'} the horizon, bearing ${ang(cur2.az)} true (${card(cur2.az)})</td></tr></table>`;
+ const ph=moonPhase(new Date(local0.getTime()+12*3600e3)),rs=moonRiseSet(local0,la,lo);
+ $('mout').innerHTML=`<b>${ph.name}</b><div class="mute small">${Math.round(ph.ill*100)}% lit · ${ph.age.toFixed(1)} days since new moon</div><table class="kv"><tr><td>Moonrise</td><td class="v">${rs.rise?tm(rs.rise):rs.up===true?'up all day':rs.up===false?'does not rise':'—'}</td></tr><tr><td>Moonset</td><td class="v">${rs.set?tm(rs.set):rs.up===true?'does not set':rs.up===false?'below the horizon all day':'—'}</td></tr></table>`;
+ const k=Math.cos(ph.el*R),wax=ph.el<180,lit=S.theme=='red'?'#ff4a3d':'#f3eccd',dark=S.theme=='red'?'#200404':'#2a3240';
+ $('mpic').innerHTML=`<circle r="1" fill="${dark}"/><path d="M0,-1 A1,1 0 0 ${wax?1:0} 0,1 A${Math.abs(k)},1 0 0 ${(wax?k>0:k<0)?0:1} 0,-1Z" fill="${lit}"/>`}
+$('sloc').onchange=renderSun;$('sdate').onchange=renderSun;
+
+/* ---------- settings ---------- */
+function syncSet(){$('s-theme').value=S.theme;$('s-fmt').value=S.fmt;$('s-prec').value=S.prec;$('s-unit').value=S.unit;$('s-ang').value=S.ang;$('s-decl').value=S.decl;$('s-grid').value=S.grid;$('s-bord').checked=S.bord;$('s-lab').checked=S.lab;$('layer').value=S.layer;
+ document.body.className=S.theme=='night'?'':S.theme;readCols()}
+[['s-theme','theme'],['s-fmt','fmt'],['s-unit','unit'],['s-ang','ang'],['s-grid','grid']].forEach(([i,k])=>$(i).onchange=e=>{S[k]=e.target.value;save();syncSet();draw()});
+$('s-prec').onchange=e=>{S.prec=+e.target.value;save();draw()};
+$('s-decl').oninput=e=>{S.decl=parseFloat(e.target.value)||0;save()};
+$('s-bord').onchange=e=>{S.bord=e.target.checked;save();draw()};
+$('s-lab').onchange=e=>{S.lab=e.target.checked;save();draw()};
+$('s-reset').onclick=()=>{if(!confirm('Reset all settings? Waypoints are kept.'))return;const v=S.view;S=Object.assign({},DEF,{view:v});save();syncSet();draw()};
+/* offline tiles */
+function tilesFor(){const lay=LAYERS[S.layer];if(!lay)return[];const L0=Math.max(0,Math.min(lay.max,Math.round(V.z))),out=[];const[x0w,y0w]=toW(0,0),[x1w,y1w]=toW(VW,VH);
+ for(let L=L0;L<=Math.min(lay.max,L0+3);L++){const n=2**L,f=n/256;for(let ty=Math.max(0,Math.floor(y0w*f));ty<=Math.min(n-1,Math.floor(y1w*f));ty++)for(let tx=Math.floor(x0w*f);tx<=Math.floor(x1w*f);tx++)out.push(tileURL(S.layer,L,((tx%n)+n)%n,ty))}return out}
+let saving=false;
+$('osave').onclick=async()=>{if(saving)return;if(!('caches' in window)){toast('Saving maps is not supported in this browser');return}const urls=tilesFor();if(!urls.length){toast('Pick a map layer other than Outline first');return}
+ if(urls.length>3000){$('ostat').textContent=`That would be ${urls.length} tiles. Zoom in closer and try again.`;return}
+ saving=true;const c=await caches.open('fieldmap-tiles');let done=0,bad=0;const st=$('ostat');
+ const work=async()=>{while(urls.length){const u=urls.pop();try{if(!(await c.match(u))){const r=await fetch(u,{mode:'no-cors'});await c.put(u,r)}}catch(e){bad++}done++;if(done%10==0)st.textContent=`Saving… ${done} tiles`}};
+ const total=urls.length;await Promise.all([work(),work(),work(),work()]);saving=false;st.textContent=`Saved ${total-bad} of ${total} tiles for offline use.`;storage()};
+$('oclear').onclick=async()=>{if(!('caches' in window))return;if(!confirm('Delete all saved map tiles?'))return;await caches.delete('fieldmap-tiles');storage();toast('Saved tiles deleted')};
+function storage(){if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{$('ostat').textContent+=` Storage used by this app: ${(e.usage/1048576).toFixed(1)} MB.`}).catch(()=>{})}
+
+/* ---------- tabs ---------- */
+let curTab='map';
+function tab(t){curTab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==t));document.querySelectorAll('section.page').forEach(s=>s.hidden=s.id!='p-'+t);
+ if(t=='map')resize();if(t=='wpt')renderW();if(t=='sun')renderSun();if(t=='set'){$('ostat').textContent='';storage()}
+ if(location.hash!='#'+t)history.replaceState(null,'','#'+t)}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+window.addEventListener('resize',()=>{document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');if(curTab=='map')resize()});
+window.addEventListener('keydown',e=>{if(curTab!='map'||e.target.tagName=='INPUT'||e.target.tagName=='SELECT')return;const st=80/sc();
+ if(e.key=='+'||e.key=='=')zoomAt(1,VW/2,VH/2);else if(e.key=='-')zoomAt(-1,VW/2,VH/2);else if(e.key=='ArrowLeft'){V.x-=st;draw()}else if(e.key=='ArrowRight'){V.x+=st;draw()}else if(e.key=='ArrowUp'){V.y-=st;draw()}else if(e.key=='ArrowDown'){V.y+=st;draw()}else if(e.key=='Escape')hideInfo()});
+document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');
+syncSet();loadGeo();
+const h=location.hash.slice(1);tab(['map','conv','wpt','sun','set','help'].includes(h)?h:'map');
+window.FM={toUTM,fromUTM,toMGRS,fromMGRS,vinInv,vinDir,parse,sunEvent,solarNoon,moonPhase,moonRiseSet,fmt};
+})();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body>
+</html>
